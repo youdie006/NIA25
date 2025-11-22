@@ -309,6 +309,7 @@ def make_datasets(
     random_state: int = 42,
     return_strat_labels: bool = False,
     return_dates: bool = False,
+    target_log1p: bool = False,
 ):
     cfg = PREPROC_PLANS[preproc_plan]
     train, test = load_train_test()
@@ -320,6 +321,9 @@ def make_datasets(
 
     X_train, y_train = build_features(train_proc, artifacts, feature_set, is_train=True)
     X_test, _ = build_features(test_proc, artifacts, feature_set, is_train=False)
+
+    if target_log1p and y_train is not None:
+        y_train = np.log1p(y_train)
 
     strat_labels = None
     if return_strat_labels and "leaktype" in train_proc.columns:
@@ -433,6 +437,7 @@ def cv_evaluate(
     sample_frac: Optional[float] = None,
     random_state: int = 42,
     log_path: Optional[Path] = None,
+    verbose: bool = True,
 ):
     (X_train, y_train, strat_labels, _), _, _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -488,6 +493,13 @@ def cv_evaluate(
                 },
                 f,
                 indent=2,
+            )
+    if verbose:
+        for name, res in results.items():
+            print(
+                f"[cv] {name}: mean R2={res['mean_r2']:.4f} (std={res['std_r2']:.4f}) "
+                f"mean RMSE={res['mean_rmse']:.4f} (std={res['std_rmse']:.4f}) "
+                f"folds R2={res['folds_r2']} RMSE={res['folds_rmse']}"
             )
     return results
 
@@ -612,7 +624,6 @@ def train_and_predict(
                 X_tr,
                 y_tr,
                 eval_set=[(X_va, y_va)],
-                eval_metric="rmse",
                 verbose=False,
                 early_stopping_rounds=50,
             )
@@ -730,7 +741,8 @@ def main():
         for name, res in results.items():
             print(
                 f"[cv] {name}: mean R2={res['mean_r2']:.4f} (std={res['std_r2']:.4f}) "
-                f"mean RMSE={res['mean_rmse']:.4f} (std={res['std_rmse']:.4f})"
+                f"mean RMSE={res['mean_rmse']:.4f} (std={res['std_rmse']:.4f}) "
+                f"folds R2={res['folds_r2']} RMSE={res['folds_rmse']}"
             )
         return
 

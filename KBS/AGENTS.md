@@ -1,0 +1,38 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+- Scope: Track1 상수관로 진동/음향 회귀 예측 (`llevel` 타깃).
+- Raw data: `Data/track1_train.csv`, `Data/track1_test.csv` (read-only). Derived artifacts → `Data/processed/` (not tracked unless small CSVs).
+- Docs: `Doc/Object.MD`(트랙 개요), `Doc/EDA.MD`(결측·분포·파생 아이디어), `Doc/PLAN.MD`(모델링 전략). Align code/notes with these.
+- Code: reusable functions in `model.py`; exploratory work in `model.ipynb` then backport. Keep CLI entry points inside `model.py`.
+
+## Environment, Build, and Run
+- Preferred env: conda `dl` (`conda run -n dl <cmd>`). If not available, fall back to Python 3.10+ venv.
+- Install deps (no lockfile yet): `pip install pandas numpy scikit-learn xgboost lightgbm catboost jupyter`.
+- Notebook workflow: `jupyter notebook model.ipynb` for analysis; for scripts expose CLIs like `python model.py --train` / `--evaluate` and keep paths/config in flags or env vars to allow offline runs.
+
+## Coding Style & Naming Conventions
+- PEP 8, 4-space indents, type hints, and short docstrings for public functions.
+- Naming: `snake_case` for functions/vars, `PascalCase` for classes, `CONSTANT_CASE` for module-level constants.
+- Keep preprocessing pure and side-effect free; isolate file I/O in thin wrappers. If adding formatters, default to `black` (88 cols) + `ruff`.
+
+## Testing Guidelines
+- Use pytest under `tests/` (`test_*.py`). Seed model training (`random_state=42`) so metrics stay reproducible.
+- Fast checks: `pytest -q`. Mark expensive training runs with `@pytest.mark.slow` and run selectively before merging.
+- Assert shapes and key metrics (e.g., feature count = 512 + metadata columns) to catch silent data drift.
+
+## Data Handling & Reproducibility
+- Never overwrite raw CSVs; copy before mutating. Version intermediate files and describe them briefly in `Doc/` or the PR body.
+- Log parameters/metrics to JSON/YAML or CSV; keep plots/scripts under version control. Avoid committing huge binaries—compress or link to storage if unavoidable.
+
+## Commit & Pull Request Guidelines
+- Commit subjects: imperative, present tense (e.g., “Add LightGBM trainer”, “Refine feature scaling”). Split unrelated changes.
+- PR checklist: context and summary, commands run (tests/training), datasets/artifacts touched, metrics/screenshots, linked issues.
+- Call out breaking changes (schema, feature columns, CLI flags) and update notebooks/docs in the same PR.
+
+## Branch KBS Work Plan
+- Ingest & clean: strip BOM on `ldate`, cast freq cols to float, drop `0HZ`, set `leaktype` missing → `unknown`, leave freq NaN for tree models (store median imputer for others).
+- Baseline features: raw freq (512 cols after drop) + `max_amp`, `mean_top3/5/10`, `band_220_280/740_780/3700_3800` (mean/max/std), ratios low/mid/high, `centroid/bandwidth/slope`, `days_from_start`, `month`, label-encoded `leaktype`.
+- Validation: start with stratified K-Fold on `leaktype`; also try time-ordered split to check leakage. Track metrics (R²) and train time; log feature importance.
+- Modeling order: LightGBM → XGBoost → CatBoost; optionally a `log1p(llevel)` variant. Compare imputed vs native-NaN handling.
+- Deliverables: keep experiment logs in `Doc/` or notebook, generate `submission.csv` (id + llevel) from best model, note parameter set and preproc steps for reproducibility.

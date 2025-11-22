@@ -1,0 +1,14 @@
+{
+  "n_estimators": 1343,
+  "learning_rate": 0.023597376946555417,
+  "max_depth": 9,
+  "min_child_weight": 4.978587129552457,
+  "subsample": 0.8030844617705435,
+  "colsample_bytree": 0.7757699367856048,
+  "gamma": 0.16880595887003905,
+  "reg_lambda": 0.5212128107628237,
+  "reg_alpha": 0.009051302515565685,
+  "best_value": 0.9535525043805441,
+  "source": "optuna_long_partial",
+  "timestamp": "2025-11-22T18:00:58.893860Z"
+}

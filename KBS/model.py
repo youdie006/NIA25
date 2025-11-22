@@ -380,15 +380,15 @@ def build_model(name: str, random_state: int = 42):
         except ImportError as e:
             raise ImportError("xgboost is not installed; pip install xgboost") from e
         return XGBRegressor(
-            n_estimators=890,
-            learning_rate=0.05243,
-            max_depth=8,
-            min_child_weight=4.0917,
-            subsample=0.8700,
-            colsample_bytree=0.6518,
-            gamma=0.21097,
-            reg_lambda=0.50715,
-            reg_alpha=0.10557,
+            n_estimators=1343,
+            learning_rate=0.0236,
+            max_depth=9,
+            min_child_weight=4.98,
+            subsample=0.8031,
+            colsample_bytree=0.7758,
+            gamma=0.1688,
+            reg_lambda=0.5212,
+            reg_alpha=0.0091,
             objective="reg:squarederror",
             random_state=random_state,
             n_jobs=-1,
@@ -772,7 +772,7 @@ def main():
         print(f"Meta: {meta['preproc_plan']} / {meta['feature_set']}")
         return
 
-if args.task == "cv":
+    if args.task == "cv":
         results = cv_evaluate(
             model_names=model_list,
             preproc_plan=args.preproc,

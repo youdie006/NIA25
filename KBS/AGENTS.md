@@ -49,3 +49,6 @@
   - Stratified K-Fold on `leaktype` (5–10 folds) for 비교/튜닝; 사용 커맨드: `python KBS/model.py --task cv --models ... --preproc Px --features Fy --cv 5`.
   - Time holdout using `ldate` (최근 10–20% 검증)로 누출/분포 변화 확인; 커맨드: `--task holdout --holdout-mode time --val-frac 0.2`.
   - 선택된 조합은 full-train 학습 후 테스트 예측; 필요 시 모델 블렌딩(`--task blend`)으로 보강.
+- Date feature guidance:
+  - Use `days_from_start`, `year`, `month` (optionally `year_month` category); skip `dayofweek` (정보량 낮음).
+  - Train/test 날짜 분포는 동일 기간(2019-02~2021-02)로 유사하므로 시간 기반 누출은 낮으나, 시간 홀드아웃으로 한 번 확인.

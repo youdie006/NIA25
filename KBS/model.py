@@ -376,30 +376,15 @@ def build_model(name: str, random_state: int = 42):
         except ImportError as e:
             raise ImportError("xgboost is not installed; pip install xgboost") from e
         return XGBRegressor(
-            n_estimators=600,
-            learning_rate=0.05,
+            n_estimators=890,
+            learning_rate=0.05243,
             max_depth=8,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            objective="reg:squarederror",
-            random_state=random_state,
-            n_jobs=-1,
-        )
-    if n in {"xgb_tuned"}:
-        try:
-            from xgboost import XGBRegressor
-        except ImportError as e:
-            raise ImportError("xgboost is not installed; pip install xgboost") from e
-        return XGBRegressor(
-            n_estimators=1200,
-            learning_rate=0.03,
-            max_depth=8,
-            min_child_weight=1.5,
-            subsample=0.9,
-            colsample_bytree=0.8,
-            gamma=0.1,
-            reg_lambda=1.2,
-            reg_alpha=0.05,
+            min_child_weight=4.0917,
+            subsample=0.8700,
+            colsample_bytree=0.6518,
+            gamma=0.21097,
+            reg_lambda=0.50715,
+            reg_alpha=0.10557,
             objective="reg:squarederror",
             random_state=random_state,
             n_jobs=-1,
@@ -470,7 +455,12 @@ def cv_evaluate(
             model.fit(X_train.iloc[tr_idx], y_train.iloc[tr_idx])
             pred = model.predict(X_train.iloc[va_idx])
             r2_scores.append(r2_score(y_train.iloc[va_idx], pred))
-            rmse_scores.append(mean_squared_error(y_train.iloc[va_idx], pred, squared=False))
+            # squared=False is only in newer sklearn; fallback for compatibility
+            try:
+                rmse = mean_squared_error(y_train.iloc[va_idx], pred, squared=False)
+            except TypeError:
+                rmse = mean_squared_error(y_train.iloc[va_idx], pred) ** 0.5
+            rmse_scores.append(rmse)
         results[name] = {
             "mean_r2": float(np.mean(r2_scores)),
             "std_r2": float(np.std(r2_scores)),

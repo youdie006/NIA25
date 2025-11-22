@@ -196,7 +196,8 @@ def compute_topk_features(freq_vals: np.ndarray, freq_hz: np.ndarray, k_list=TOP
 
     for k in k_list:
         topk = np.partition(filled, -k, axis=1)[:, -k:]
-        topk_mean = np.where(valid_counts[:, None] >= k, np.nanmean(topk, axis=1), np.nan)
+        cond = valid_counts >= k
+        topk_mean = np.where(cond, np.nanmean(topk, axis=1), np.nan)
         result[f"mean_top{k}"] = topk_mean
 
     result["amp_ratio_top1_to_top10"] = result["max_amp"] / (result.get("mean_top10") + EPS)
@@ -394,7 +395,8 @@ def build_model(name: str, random_state: int = 42):
 
 # ---------- 스플릿/검증 ----------
 def make_time_holdout_indices(ldate_series: pd.Series, val_frac: float = 0.2):
-    order = ldate_series.sort_values().index.to_numpy()
+    # use positional indices to stay compatible with iloc
+    order = np.argsort(ldate_series.to_numpy())
     split_idx = int(len(order) * (1 - val_frac))
     train_idx = order[:split_idx]
     val_idx = order[split_idx:]

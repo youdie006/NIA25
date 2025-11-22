@@ -47,8 +47,9 @@
 - Suggested combos (same CV for fairness): (P1,F0), (P1,F1), (P2,F1), (P2,F2). 기록: R², fit/predict 시간, top features.
 - Validation strategy:
   - 목적: 과적합 방지 및 최근 구간 성능 확인. 최종 제출 전 반드시 라벨 있는 데이터에서 평가.
-  - Stratified K-Fold (`leaktype` 기준) 5–10 folds로 조합/모델 비교: `python KBS/model.py --task cv --models ... --preproc Px --features Fy --cv 5`.
-  - Time holdout (`ldate` 기준 최신 10–20%)으로 시간 누출/분포 변화 확인: `--task holdout --holdout-mode time --val-frac 0.2`.
+  - 미리 생성된 분할: `data/val_splits_grouped/<조합>/`에 시간 홀드아웃(`*_time.csv`)과 `leaktype` 층화 홀드아웃(`*_strat.csv`)이 준비됨 (조합: P1_F0, P1_F1, P2_F0, P2_F1, P2_F2, P3_F1).
+  - 추가 검증이 필요할 때: Stratified K-Fold (`leaktype` 기준) 5–10 folds → `python KBS/model.py --task cv --models ... --preproc Px --features Fy --cv 5`.
+  - 시간 홀드아웃 확인: `--task holdout --holdout-mode time --val-frac 0.2`.
   - 선택 조합 확정 후 전체 train 재학습 → 테스트 예측. 상호보완 모델 2–3개 블렌딩(`--task blend`)은 옵션.
 - Date feature guidance:
   - Use `days_from_start`, `year`, `month` (optionally `year_month` category); skip `dayofweek` (정보량 낮음).

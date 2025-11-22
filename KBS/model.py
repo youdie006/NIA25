@@ -575,6 +575,8 @@ def train_and_predict(
     sample_frac: Optional[float] = None,
     random_state: int = 42,
     val_frac: Optional[float] = None,
+    eval_verbose: Optional[int] = None,
+    eval_log_path: Optional[Path] = None,
 ):
     (X_train, y_train, strat_labels, _), (X_test, test_id), _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -609,8 +611,12 @@ def train_and_predict(
                 eval_set=[(X_va, y_va)],
                 eval_metric="rmse",
                 early_stopping_rounds=50,
-                verbose=False,
+                verbose=eval_verbose if eval_verbose is not None else False,
             )
+            if eval_log_path:
+                eval_log_path.parent.mkdir(parents=True, exist_ok=True)
+                import json
+                json.dump(model.evals_result_, open(eval_log_path, "w"), indent=2)
             preds = model.predict(X_test, num_iteration=model.best_iteration_)
             return preds, test_id
 
@@ -624,9 +630,13 @@ def train_and_predict(
                 X_tr,
                 y_tr,
                 eval_set=[(X_va, y_va)],
-                verbose=False,
+                verbose=eval_verbose if eval_verbose is not None else False,
                 early_stopping_rounds=50,
             )
+            if eval_log_path:
+                eval_log_path.parent.mkdir(parents=True, exist_ok=True)
+                import json
+                json.dump(model.evals_result(), open(eval_log_path, "w"), indent=2)
             preds = model.predict(X_test, iteration_range=(0, model.best_iteration + 1 if hasattr(model, "best_iteration") else None))
             return preds, test_id
 
@@ -641,8 +651,12 @@ def train_and_predict(
                 y_tr,
                 eval_set=[(X_va, y_va)],
                 use_best_model=True,
-                verbose=False,
+                verbose=eval_verbose if eval_verbose is not None else False,
             )
+            if eval_log_path:
+                eval_log_path.parent.mkdir(parents=True, exist_ok=True)
+                import json
+                json.dump(model.get_evals_result(), open(eval_log_path, "w"), indent=2)
             preds = model.predict(X_test)
             return preds, test_id
 
@@ -704,6 +718,8 @@ def main():
     parser.add_argument("--weights", default=None, help="Comma-separated weights for blend.")
     parser.add_argument("--train-val-frac", type=float, default=None, help="Internal val fraction for train task (boosting models)")
     parser.add_argument("--log-path", default=None, help="Optional path to save JSON results for cv/holdout")
+    parser.add_argument("--eval-verbose", type=int, default=None, help="Verbose interval for boosting eval (train task)")
+    parser.add_argument("--eval-log-path", default=None, help="Path to save evals_result (train task)")
     args = parser.parse_args()
 
     model_list = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -769,6 +785,8 @@ def main():
             feature_set=args.features,
             sample_frac=args.sample_frac,
             val_frac=args.train_val_frac,
+            eval_verbose=args.eval_verbose,
+            eval_log_path=Path(args.eval_log_path) if args.eval_log_path else None,
         )
         sub = pd.DataFrame({"id": test_id, "llevel": preds})
         sub.to_csv(args.out_sub, index=False)

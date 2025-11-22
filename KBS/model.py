@@ -438,6 +438,7 @@ def cv_evaluate(
     random_state: int = 42,
     log_path: Optional[Path] = None,
     verbose: bool = True,
+    target_log1p: bool = False,
 ):
     (X_train, y_train, strat_labels, _), _, _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -446,6 +447,7 @@ def cv_evaluate(
         random_state=random_state,
         return_strat_labels=True,
         return_dates=False,
+        target_log1p=target_log1p,
     )
     strat_used = strat_labels
     if split_mode == "strat":
@@ -459,12 +461,16 @@ def cv_evaluate(
             model = build_model(name, random_state=random_state)
             model.fit(X_train.iloc[tr_idx], y_train.iloc[tr_idx])
             pred = model.predict(X_train.iloc[va_idx])
-            r2_scores.append(r2_score(y_train.iloc[va_idx], pred))
+            y_true = y_train.iloc[va_idx]
+            if target_log1p:
+                pred = np.expm1(pred)
+                y_true = np.expm1(y_true)
+            r2_scores.append(r2_score(y_true, pred))
             # squared=False is only in newer sklearn; fallback for compatibility
             try:
-                rmse = mean_squared_error(y_train.iloc[va_idx], pred, squared=False)
+                rmse = mean_squared_error(y_true, pred, squared=False)
             except TypeError:
-                rmse = mean_squared_error(y_train.iloc[va_idx], pred) ** 0.5
+                rmse = mean_squared_error(y_true, pred) ** 0.5
             rmse_scores.append(rmse)
         results[name] = {
             "mean_r2": float(np.mean(r2_scores)),
@@ -489,6 +495,7 @@ def cv_evaluate(
                     "split_mode": split_mode,
                     "stratify_mode": stratify_mode,
                     "sample_frac": sample_frac,
+                    "target_log1p": target_log1p,
                     "results": results,
                 },
                 f,
@@ -514,6 +521,7 @@ def holdout_evaluate(
     sample_frac: Optional[float] = None,
     random_state: int = 42,
     log_path: Optional[Path] = None,
+    target_log1p: bool = False,
 ):
     (X_train, y_train, strat_labels, ldate_series), _, _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -522,6 +530,7 @@ def holdout_evaluate(
         random_state=random_state,
         return_strat_labels=True,
         return_dates=True,
+        target_log1p=target_log1p,
     )
     results = {}
     if split_mode == "time":
@@ -541,8 +550,15 @@ def holdout_evaluate(
         model = build_model(name, random_state=random_state)
         model.fit(X_train.iloc[tr_idx], y_train.iloc[tr_idx])
         pred = model.predict(X_train.iloc[va_idx])
-        r2 = r2_score(y_train.iloc[va_idx], pred)
-        rmse = mean_squared_error(y_train.iloc[va_idx], pred, squared=False)
+        y_true = y_train.iloc[va_idx]
+        if target_log1p:
+            pred = np.expm1(pred)
+            y_true = np.expm1(y_true)
+        try:
+            rmse = mean_squared_error(y_true, pred, squared=False)
+        except TypeError:
+            rmse = mean_squared_error(y_true, pred) ** 0.5
+        r2 = r2_score(y_true, pred)
         results[name] = {"r2": float(r2), "rmse": float(rmse)}
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -559,6 +575,7 @@ def holdout_evaluate(
                     "split_mode": split_mode,
                     "stratify_mode": stratify_mode,
                     "sample_frac": sample_frac,
+                    "target_log1p": target_log1p,
                     "results": results,
                 },
                 f,
@@ -577,6 +594,7 @@ def train_and_predict(
     val_frac: Optional[float] = None,
     eval_verbose: Optional[int] = None,
     eval_log_path: Optional[Path] = None,
+    target_log1p: bool = False,
 ):
     (X_train, y_train, strat_labels, _), (X_test, test_id), _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -585,6 +603,7 @@ def train_and_predict(
         random_state=random_state,
         return_strat_labels=True,
         return_dates=False,
+        target_log1p=target_log1p,
     )
     model_name_lower = model_name.lower()
 
@@ -618,6 +637,8 @@ def train_and_predict(
                 import json
                 json.dump(model.evals_result_, open(eval_log_path, "w"), indent=2)
             preds = model.predict(X_test, num_iteration=model.best_iteration_)
+            if target_log1p:
+                preds = np.expm1(preds)
             return preds, test_id
 
         if model_name_lower in {"xgb", "xgboost"}:
@@ -638,6 +659,8 @@ def train_and_predict(
                 import json
                 json.dump(model.evals_result(), open(eval_log_path, "w"), indent=2)
             preds = model.predict(X_test, iteration_range=(0, model.best_iteration + 1 if hasattr(model, "best_iteration") else None))
+            if target_log1p:
+                preds = np.expm1(preds)
             return preds, test_id
 
         if model_name_lower in {"cat", "catboost", "cbr"}:
@@ -658,12 +681,16 @@ def train_and_predict(
                 import json
                 json.dump(model.get_evals_result(), open(eval_log_path, "w"), indent=2)
             preds = model.predict(X_test)
+            if target_log1p:
+                preds = np.expm1(preds)
             return preds, test_id
 
     # 기본: 전체 train 사용
     model = build_model(model_name, random_state=random_state)
     model.fit(X_train, y_train)
     preds = model.predict(X_test)
+    if target_log1p:
+        preds = np.expm1(preds)
     return preds, test_id
 
 
@@ -720,6 +747,7 @@ def main():
     parser.add_argument("--log-path", default=None, help="Optional path to save JSON results for cv/holdout")
     parser.add_argument("--eval-verbose", type=int, default=None, help="Verbose interval for boosting eval (train task)")
     parser.add_argument("--eval-log-path", default=None, help="Path to save evals_result (train task)")
+    parser.add_argument("--target-log1p", action="store_true", help="Apply log1p to target during training/CV/holdout")
     args = parser.parse_args()
 
     model_list = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -731,6 +759,7 @@ def main():
             sample_frac=args.sample_frac,
             return_strat_labels=False,
             return_dates=False,
+            target_log1p=args.target_log1p,
         )
         np.save(args.out_train, X_train.to_numpy())
         if y_train is not None:
@@ -743,7 +772,7 @@ def main():
         print(f"Meta: {meta['preproc_plan']} / {meta['feature_set']}")
         return
 
-    if args.task == "cv":
+if args.task == "cv":
         results = cv_evaluate(
             model_names=model_list,
             preproc_plan=args.preproc,
@@ -753,6 +782,7 @@ def main():
             stratify_mode=args.stratify_mode,
             sample_frac=args.sample_frac,
             log_path=Path(args.log_path) if args.log_path else None,
+            target_log1p=args.target_log1p,
         )
         for name, res in results.items():
             print(
@@ -772,6 +802,7 @@ def main():
             stratify_mode=args.stratify_mode,
             sample_frac=args.sample_frac,
             log_path=Path(args.log_path) if args.log_path else None,
+            target_log1p=args.target_log1p,
         )
         for name, res in results.items():
             rmse_part = f" RMSE={res['rmse']:.4f}" if 'rmse' in res else ""
@@ -787,6 +818,7 @@ def main():
             val_frac=args.train_val_frac,
             eval_verbose=args.eval_verbose,
             eval_log_path=Path(args.eval_log_path) if args.eval_log_path else None,
+            target_log1p=args.target_log1p,
         )
         sub = pd.DataFrame({"id": test_id, "llevel": preds})
         sub.to_csv(args.out_sub, index=False)

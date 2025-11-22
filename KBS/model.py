@@ -16,7 +16,7 @@ from typing import Dict, List, Tuple, Optional, Iterable
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import KFold, StratifiedKFold, train_test_split
-from sklearn.metrics import r2_score
+from sklearn.metrics import r2_score, mean_squared_error
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.ensemble import (
@@ -72,6 +72,14 @@ def add_date_features(df: pd.DataFrame, date_min: pd.Timestamp) -> pd.DataFrame:
 
 def encode_leaktype(series: pd.Series, mapping: Dict[str, int]) -> pd.Series:
     return series.map(mapping).fillna(-1).astype(int)
+
+
+def build_strat_labels(leaktype_enc: pd.Series, y: Optional[pd.Series], mode: str = "leaktype", bins: int = 5):
+    if mode == "leaktype" or y is None:
+        return leaktype_enc
+    # hybrid: leaktype + llevel bin
+    binned = pd.qcut(y, q=bins, labels=False, duplicates="drop")
+    return leaktype_enc * (bins + 1) + binned
 
 
 # ---------- 전처리 설정 ----------
@@ -436,6 +444,7 @@ def cv_evaluate(
     feature_set: str = "F1",
     cv: int = 5,
     split_mode: str = "strat",
+    stratify_mode: str = "leaktype",
     sample_frac: Optional[float] = None,
     random_state: int = 42,
     log_path: Optional[Path] = None,
@@ -448,19 +457,27 @@ def cv_evaluate(
         return_strat_labels=True,
         return_dates=False,
     )
-    splitter = make_splitter(split_mode, strat_labels if split_mode == "strat" else None, cv=cv, random_state=random_state)
+    strat_used = strat_labels
+    if split_mode == "strat":
+        strat_used = build_strat_labels(strat_labels, y_train, mode=stratify_mode)
+    splitter = make_splitter(split_mode, strat_used if split_mode == "strat" else None, cv=cv, random_state=random_state)
     results = {}
     for name in model_names:
-        scores = []
-        for tr_idx, va_idx in splitter.split(X_train, strat_labels if split_mode == "strat" else y_train):
+        r2_scores = []
+        rmse_scores = []
+        for tr_idx, va_idx in splitter.split(X_train, strat_used if split_mode == "strat" else y_train):
             model = build_model(name, random_state=random_state)
             model.fit(X_train.iloc[tr_idx], y_train.iloc[tr_idx])
             pred = model.predict(X_train.iloc[va_idx])
-            scores.append(r2_score(y_train.iloc[va_idx], pred))
+            r2_scores.append(r2_score(y_train.iloc[va_idx], pred))
+            rmse_scores.append(mean_squared_error(y_train.iloc[va_idx], pred, squared=False))
         results[name] = {
-            "mean_r2": float(np.mean(scores)),
-            "std_r2": float(np.std(scores)),
-            "folds": scores,
+            "mean_r2": float(np.mean(r2_scores)),
+            "std_r2": float(np.std(r2_scores)),
+            "mean_rmse": float(np.mean(rmse_scores)),
+            "std_rmse": float(np.std(rmse_scores)),
+            "folds_r2": r2_scores,
+            "folds_rmse": rmse_scores,
         }
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -475,6 +492,7 @@ def cv_evaluate(
                     "features": feature_set,
                     "cv": cv,
                     "split_mode": split_mode,
+                    "stratify_mode": stratify_mode,
                     "sample_frac": sample_frac,
                     "results": results,
                 },
@@ -490,6 +508,7 @@ def holdout_evaluate(
     feature_set: str = "F1",
     val_frac: float = 0.2,
     split_mode: str = "time",
+    stratify_mode: str = "leaktype",
     sample_frac: Optional[float] = None,
     random_state: int = 42,
     log_path: Optional[Path] = None,
@@ -506,11 +525,12 @@ def holdout_evaluate(
     if split_mode == "time":
         tr_idx, va_idx = make_time_holdout_indices(ldate_series, val_frac=val_frac)
     elif split_mode == "strat":
+        strat_used = build_strat_labels(strat_labels, y_train, mode=stratify_mode)
         tr_idx, va_idx = train_test_split(
             np.arange(len(X_train)),
             test_size=val_frac,
             random_state=random_state,
-            stratify=strat_labels,
+            stratify=strat_used,
         )
     else:
         raise ValueError(f"Unknown holdout split_mode: {split_mode}")
@@ -520,7 +540,8 @@ def holdout_evaluate(
         model.fit(X_train.iloc[tr_idx], y_train.iloc[tr_idx])
         pred = model.predict(X_train.iloc[va_idx])
         r2 = r2_score(y_train.iloc[va_idx], pred)
-        results[name] = {"r2": float(r2)}
+        rmse = mean_squared_error(y_train.iloc[va_idx], pred, squared=False)
+        results[name] = {"r2": float(r2), "rmse": float(rmse)}
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         import json
@@ -534,6 +555,7 @@ def holdout_evaluate(
                     "features": feature_set,
                     "val_frac": val_frac,
                     "split_mode": split_mode,
+                    "stratify_mode": stratify_mode,
                     "sample_frac": sample_frac,
                     "results": results,
                 },
@@ -672,6 +694,7 @@ def main():
     parser.add_argument("--cv", type=int, default=5, help="CV folds for task=cv")
     parser.add_argument("--holdout-mode", choices=["time", "strat"], default="time")
     parser.add_argument("--val-frac", type=float, default=0.2, help="Validation fraction for holdout")
+    parser.add_argument("--stratify-mode", choices=["leaktype", "hybrid"], default="leaktype", help="Stratify labels: leaktype only or leaktype + llevel bin")
     parser.add_argument("--sample-frac", type=float, default=None, help="Optional fraction of train for quick runs.")
     parser.add_argument("--out-train", default="X_train.npy")
     parser.add_argument("--out-target", default="y_train.npy")
@@ -710,11 +733,15 @@ def main():
             feature_set=args.features,
             cv=args.cv,
             split_mode="strat",
+            stratify_mode=args.stratify_mode,
             sample_frac=args.sample_frac,
             log_path=Path(args.log_path) if args.log_path else None,
         )
         for name, res in results.items():
-            print(f"[cv] {name}: mean R2={res['mean_r2']:.4f} (std={res['std_r2']:.4f}) folds={res['folds']}")
+            print(
+                f"[cv] {name}: mean R2={res['mean_r2']:.4f} (std={res['std_r2']:.4f}) "
+                f"mean RMSE={res['mean_rmse']:.4f} (std={res['std_rmse']:.4f})"
+            )
         return
 
     if args.task == "holdout":
@@ -724,11 +751,13 @@ def main():
             feature_set=args.features,
             val_frac=args.val_frac,
             split_mode=args.holdout_mode,
+            stratify_mode=args.stratify_mode,
             sample_frac=args.sample_frac,
             log_path=Path(args.log_path) if args.log_path else None,
         )
         for name, res in results.items():
-            print(f"[holdout-{args.holdout_mode}] {name}: R2={res['r2']:.4f}")
+            rmse_part = f" RMSE={res['rmse']:.4f}" if 'rmse' in res else ""
+            print(f"[holdout-{args.holdout_mode}] {name}: R2={res['r2']:.4f}{rmse_part}")
         return
 
     if args.task == "train":

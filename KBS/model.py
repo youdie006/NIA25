@@ -419,6 +419,7 @@ def cv_evaluate(
     split_mode: str = "strat",
     sample_frac: Optional[float] = None,
     random_state: int = 42,
+    log_path: Optional[Path] = None,
 ):
     (X_train, y_train, strat_labels, _), _, _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -442,6 +443,25 @@ def cv_evaluate(
             "std_r2": float(np.std(scores)),
             "folds": scores,
         }
+    if log_path:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        import json
+
+        with open(log_path, "w") as f:
+            json.dump(
+                {
+                    "task": "cv",
+                    "models": list(model_names),
+                    "preproc": preproc_plan,
+                    "features": feature_set,
+                    "cv": cv,
+                    "split_mode": split_mode,
+                    "sample_frac": sample_frac,
+                    "results": results,
+                },
+                f,
+                indent=2,
+            )
     return results
 
 
@@ -453,6 +473,7 @@ def holdout_evaluate(
     split_mode: str = "time",
     sample_frac: Optional[float] = None,
     random_state: int = 42,
+    log_path: Optional[Path] = None,
 ):
     (X_train, y_train, strat_labels, ldate_series), _, _ = make_datasets(
         preproc_plan=preproc_plan,
@@ -481,6 +502,25 @@ def holdout_evaluate(
         pred = model.predict(X_train.iloc[va_idx])
         r2 = r2_score(y_train.iloc[va_idx], pred)
         results[name] = {"r2": float(r2)}
+    if log_path:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        import json
+
+        with open(log_path, "w") as f:
+            json.dump(
+                {
+                    "task": "holdout",
+                    "models": list(model_names),
+                    "preproc": preproc_plan,
+                    "features": feature_set,
+                    "val_frac": val_frac,
+                    "split_mode": split_mode,
+                    "sample_frac": sample_frac,
+                    "results": results,
+                },
+                f,
+                indent=2,
+            )
     return results
 
 
@@ -620,6 +660,7 @@ def main():
     parser.add_argument("--out-sub", default="submission.csv")
     parser.add_argument("--weights", default=None, help="Comma-separated weights for blend.")
     parser.add_argument("--train-val-frac", type=float, default=None, help="Internal val fraction for train task (boosting models)")
+    parser.add_argument("--log-path", default=None, help="Optional path to save JSON results for cv/holdout")
     args = parser.parse_args()
 
     model_list = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -651,6 +692,7 @@ def main():
             cv=args.cv,
             split_mode="strat",
             sample_frac=args.sample_frac,
+            log_path=Path(args.log_path) if args.log_path else None,
         )
         for name, res in results.items():
             print(f"[cv] {name}: mean R2={res['mean_r2']:.4f} (std={res['std_r2']:.4f}) folds={res['folds']}")
@@ -664,6 +706,7 @@ def main():
             val_frac=args.val_frac,
             split_mode=args.holdout_mode,
             sample_frac=args.sample_frac,
+            log_path=Path(args.log_path) if args.log_path else None,
         )
         for name, res in results.items():
             print(f"[holdout-{args.holdout_mode}] {name}: R2={res['r2']:.4f}")

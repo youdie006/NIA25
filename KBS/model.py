@@ -377,6 +377,25 @@ def build_model(name: str, random_state: int = 42):
             random_state=random_state,
             n_jobs=-1,
         )
+    if n in {"xgb_tuned"}:
+        try:
+            from xgboost import XGBRegressor
+        except ImportError as e:
+            raise ImportError("xgboost is not installed; pip install xgboost") from e
+        return XGBRegressor(
+            n_estimators=1200,
+            learning_rate=0.03,
+            max_depth=8,
+            min_child_weight=1.5,
+            subsample=0.9,
+            colsample_bytree=0.8,
+            gamma=0.1,
+            reg_lambda=1.2,
+            reg_alpha=0.05,
+            objective="reg:squarederror",
+            random_state=random_state,
+            n_jobs=-1,
+        )
     if n in {"cat", "catboost", "cbr"}:
         try:
             from catboost import CatBoostRegressor

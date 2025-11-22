@@ -45,3 +45,7 @@
   - F1: raw freq + 핵심 파생(`max_amp`, `max_freq`, `mean_top3/5/10`, band mean/max/std, 비율, `centroid/bandwidth/slope`, 날짜 파생, leaktype 인코딩).
   - F2: 파생만(요약형), raw 제외.
 - Suggested combos (same CV for fairness): (P1,F0), (P1,F1), (P2,F1), (P2,F2). 기록: R², fit/predict 시간, top features.
+- Validation strategy:
+  - Stratified K-Fold on `leaktype` (5–10 folds) for 비교/튜닝; 사용 커맨드: `python KBS/model.py --task cv --models ... --preproc Px --features Fy --cv 5`.
+  - Time holdout using `ldate` (최근 10–20% 검증)로 누출/분포 변화 확인; 커맨드: `--task holdout --holdout-mode time --val-frac 0.2`.
+  - 선택된 조합은 full-train 학습 후 테스트 예측; 필요 시 모델 블렌딩(`--task blend`)으로 보강.

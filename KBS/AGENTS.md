@@ -36,3 +36,12 @@
 - Validation: start with stratified K-Fold on `leaktype`; also try time-ordered split to check leakage. Track metrics (R²) and train time; log feature importance.
 - Modeling order: LightGBM → XGBoost → CatBoost; optionally a `log1p(llevel)` variant. Compare imputed vs native-NaN handling.
 - Deliverables: keep experiment logs in `Doc/` or notebook, generate `submission.csv` (id + llevel) from best model, note parameter set and preproc steps for reproducibility.
+- Preprocess plans to compare:
+  - P1: drop `0HZ`; freq NaN 그대로; `leaktype` → `unknown`; no impute.
+  - P2: P1 + freq 중앙값 대체 + `num_freq_na` 행별 결측 카운트.
+  - P3: P2 대신 `leaktype`별 중앙값 대체(없으면 전체 중앙값) + `num_freq_na`.
+- Feature sets to compare:
+  - F0: raw freq만.
+  - F1: raw freq + 핵심 파생(`max_amp`, `max_freq`, `mean_top3/5/10`, band mean/max/std, 비율, `centroid/bandwidth/slope`, 날짜 파생, leaktype 인코딩).
+  - F2: 파생만(요약형), raw 제외.
+- Suggested combos (same CV for fairness): (P1,F0), (P1,F1), (P2,F1), (P2,F2). 기록: R², fit/predict 시간, top features.

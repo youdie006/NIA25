@@ -46,9 +46,13 @@
   - F2: 파생만(요약형), raw 제외.
 - Suggested combos (same CV for fairness): (P1,F0), (P1,F1), (P2,F1), (P2,F2). 기록: R², fit/predict 시간, top features.
 - Validation strategy:
-  - Stratified K-Fold on `leaktype` (5–10 folds) for 비교/튜닝; 사용 커맨드: `python KBS/model.py --task cv --models ... --preproc Px --features Fy --cv 5`.
-  - Time holdout using `ldate` (최근 10–20% 검증)로 누출/분포 변화 확인; 커맨드: `--task holdout --holdout-mode time --val-frac 0.2`.
-  - 선택된 조합은 full-train 학습 후 테스트 예측; 필요 시 모델 블렌딩(`--task blend`)으로 보강.
+  - 목적: 과적합 방지 및 최근 구간 성능 확인. 최종 제출 전 반드시 라벨 있는 데이터에서 평가.
+  - Stratified K-Fold (`leaktype` 기준) 5–10 folds로 조합/모델 비교: `python KBS/model.py --task cv --models ... --preproc Px --features Fy --cv 5`.
+  - Time holdout (`ldate` 기준 최신 10–20%)으로 시간 누출/분포 변화 확인: `--task holdout --holdout-mode time --val-frac 0.2`.
+  - 선택 조합 확정 후 전체 train 재학습 → 테스트 예측. 상호보완 모델 2–3개 블렌딩(`--task blend`)은 옵션.
+- Date feature guidance:
+  - Use `days_from_start`, `year`, `month` (optionally `year_month` category); skip `dayofweek` (정보량 낮음).
+  - Train/test 날짜 분포는 동일 기간(2019-02~2021-02)로 유사하므로 시간 기반 누출은 낮으나, 시간 홀드아웃으로 한 번 확인.
 - Date feature guidance:
   - Use `days_from_start`, `year`, `month` (optionally `year_month` category); skip `dayofweek` (정보량 낮음).
   - Train/test 날짜 분포는 동일 기간(2019-02~2021-02)로 유사하므로 시간 기반 누출은 낮으나, 시간 홀드아웃으로 한 번 확인.

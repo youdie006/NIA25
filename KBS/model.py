@@ -491,15 +491,80 @@ def train_and_predict(
     feature_set: str = "F1",
     sample_frac: Optional[float] = None,
     random_state: int = 42,
+    val_frac: Optional[float] = None,
 ):
-    (X_train, y_train, _, _), (X_test, test_id), _ = make_datasets(
+    (X_train, y_train, strat_labels, _), (X_test, test_id), _ = make_datasets(
         preproc_plan=preproc_plan,
         feature_set=feature_set,
         sample_frac=sample_frac,
         random_state=random_state,
-        return_strat_labels=False,
+        return_strat_labels=True,
         return_dates=False,
     )
+    model_name_lower = model_name.lower()
+
+    # 내부 validation + early stopping (부스팅 모델에 한함)
+    if val_frac and model_name_lower in {"lgbm", "lightgbm", "xgb", "xgboost", "cat", "catboost", "cbr"}:
+        tr_idx, va_idx = train_test_split(
+            np.arange(len(X_train)),
+            test_size=val_frac,
+            random_state=random_state,
+            stratify=strat_labels if strat_labels is not None else None,
+        )
+        X_tr, y_tr = X_train.iloc[tr_idx], y_train.iloc[tr_idx]
+        X_va, y_va = X_train.iloc[va_idx], y_train.iloc[va_idx]
+
+        if model_name_lower in {"lgbm", "lightgbm"}:
+            try:
+                from lightgbm import LGBMRegressor
+            except ImportError as e:
+                raise ImportError("lightgbm is not installed; pip install lightgbm") from e
+            model = build_model(model_name, random_state=random_state)
+            model.fit(
+                X_tr,
+                y_tr,
+                eval_set=[(X_va, y_va)],
+                eval_metric="rmse",
+                early_stopping_rounds=50,
+                verbose=False,
+            )
+            preds = model.predict(X_test, num_iteration=model.best_iteration_)
+            return preds, test_id
+
+        if model_name_lower in {"xgb", "xgboost"}:
+            try:
+                from xgboost import XGBRegressor  # noqa: F401
+            except ImportError as e:
+                raise ImportError("xgboost is not installed; pip install xgboost") from e
+            model = build_model(model_name, random_state=random_state)
+            model.fit(
+                X_tr,
+                y_tr,
+                eval_set=[(X_va, y_va)],
+                eval_metric="rmse",
+                verbose=False,
+                early_stopping_rounds=50,
+            )
+            preds = model.predict(X_test, iteration_range=(0, model.best_iteration + 1 if hasattr(model, "best_iteration") else None))
+            return preds, test_id
+
+        if model_name_lower in {"cat", "catboost", "cbr"}:
+            try:
+                from catboost import CatBoostRegressor  # noqa: F401
+            except ImportError as e:
+                raise ImportError("catboost is not installed; pip install catboost") from e
+            model = build_model(model_name, random_state=random_state)
+            model.fit(
+                X_tr,
+                y_tr,
+                eval_set=[(X_va, y_va)],
+                use_best_model=True,
+                verbose=False,
+            )
+            preds = model.predict(X_test)
+            return preds, test_id
+
+    # 기본: 전체 train 사용
     model = build_model(model_name, random_state=random_state)
     model.fit(X_train, y_train)
     preds = model.predict(X_test)
@@ -554,6 +619,7 @@ def main():
     parser.add_argument("--out-test", default="X_test.npy")
     parser.add_argument("--out-sub", default="submission.csv")
     parser.add_argument("--weights", default=None, help="Comma-separated weights for blend.")
+    parser.add_argument("--train-val-frac", type=float, default=None, help="Internal val fraction for train task (boosting models)")
     args = parser.parse_args()
 
     model_list = [m.strip() for m in args.models.split(",") if m.strip()]
@@ -609,6 +675,7 @@ def main():
             preproc_plan=args.preproc,
             feature_set=args.features,
             sample_frac=args.sample_frac,
+            val_frac=args.train_val_frac,
         )
         sub = pd.DataFrame({"id": test_id, "llevel": preds})
         sub.to_csv(args.out_sub, index=False)
